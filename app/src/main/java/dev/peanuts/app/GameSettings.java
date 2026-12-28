@@ -221,19 +221,22 @@ final class GameSettings {
         Ui.Setting cap = speed.add(track(recRows, Recommend.FPS_CAP, new Ui.Setting(a, "⏱️", "Frame rate cap", v -> cap(a, g, again)).value(capLabel(a, id)).chevron(a)));
         if (Prefs.limited(id) && Prefs.presentOnly(id)) { cap.badge("Experimental"); speed.info += " " + Prefs.PRESENT_ONLY_NOTE; }
         if (Prefs.limited(id) && Prefs.fpsVariant(id)) speed.info += " " + Prefs.FPS_VARIANT_NOTE;   // the cap starts another version of the game (Profile.fpsVariant)
-        // Quick cooling/power presets (Realme GT 6T 8 GB / 120 Hz LTPO friendly: 30, 40, and 60 fps divide 120 Hz evenly)
+        // Quick cooling/power presets (for every game; 40 fps selected only when the profile supports it)
         speed.add(new Ui.Setting(a, "🧊", "Cooling preset", v -> {
-            String[] names = {
+            int[] allowed = FrameRateCaps.paceCaps(prof);
+            boolean has40 = FrameRateCaps.contains(allowed, 40);
+            int balRate = has40 ? 40 : 30;
+            String[] presetNames = {
                 "Cool · 30 fps (lowest heat & battery, Handheld, RAM saver on)",
-                "Balanced · 40 fps (120 Hz even pacing, Handheld, RAM saver on)",
+                "Balanced · " + balRate + " fps (" + (has40 ? "120 Hz even pacing, " : "") + "Handheld, RAM saver on)",
                 "Performance · 60 fps (smoothness first, thermal cap active)"
             };
             new dev.peanuts.ui.Sheet(a).setTitle("Cooling preset \u00b7 " + g.name)
-                    .setItems(names, (x, w) -> {
-                        Prefs.fpsCap(a, id, w == 0 ? 30 : w == 1 ? 40 : 0);
+                    .setItems(presetNames, (x, w) -> {
+                        Prefs.fpsCap(a, id, w == 0 ? 30 : w == 1 ? balRate : 0);
                         if (w == 0 || w == 1) {
                             ScreenMode.set(a, id, 1);   // Handheld (720p, lighter on GPU/heat)
-                            Prefs.ramSaver(a, id, true);   // Texture pools file-backed for 8 GB RAM headroom
+                            Prefs.ramSaver(a, id, true);   // Texture pools file-backed for lower RAM pressure
                         }
                         Prefs.pinThreads(a, id, false);   // Keep fast-core pinning off to reduce heat
                         Prefs.setThermalCap(a, id, true);   // Auto-drop to 30 fps when hot

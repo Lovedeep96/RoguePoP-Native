@@ -367,6 +367,12 @@ public final class MainActivity extends Activity {
         ctl.addView(pads.view);
         ctl.addView(new Ui.Setting(this, "🎮", "On-screen controller", v -> TouchPage.open(this)).chevron(this)   // its own page: layout, when it shows, look and feel
                 .value("Layout, when it shows, size, opacity and vibration").view);
+        Ui.Setting xboxRow = new Ui.Setting(this, "🅧", "Button labels", null).chevron(this);
+        xboxRow.view.setOnClickListener(v -> new dev.peanuts.ui.Sheet(this).setTitle("Button labels (all games)")
+                .setSingleChoiceItems(Prefs.XBOX_LABELS_NAMES, Prefs.xboxLabels(this), (d, w) -> { Prefs.xboxLabelsDefault(this, w); xboxRow.value(Prefs.XBOX_LABELS_NAMES[w]); d.dismiss(); })
+                .setNegativeButton("Cancel", null).show());
+        xboxRow.value(Prefs.XBOX_LABELS_NAMES[Prefs.xboxLabels(this)]);
+        ctl.addView(xboxRow.view);
         Ui.Setting rot = new Ui.Setting(this, "🔄", "Screen rotation", null).chevron(this);
         rot.view.setOnClickListener(v -> new dev.peanuts.ui.Sheet(this).setTitle("Screen rotation")
                 .setSingleChoiceItems(Prefs.ROTATION_NAMES, Prefs.rotation(this), (d, w) -> { Prefs.rotation(this, w); rot.value(rotationLabel(w)); d.dismiss(); })
@@ -389,11 +395,12 @@ public final class MainActivity extends Activity {
         perf.addView(capRow.view);
         perf.addView(ScreenMode.defaultRow(this).view);   // Console mode's default for every game
         perf.addView(ResScale.defaultRow(this).view);   // Resolution scale's default for every game
+        perf.addView(new Ui.Setting(this, "🌡️", "Thermal auto-cap", null).toggle(this, Prefs.thermalCapDefault(this), (b, on) -> Prefs.setThermalCapDefault(this, on))
+                .value("For all games: holds 30 fps when hot; restores 30 s after cooling").view);
         perf.addView(new Ui.Setting(this, "🚀", "Use fast cores", null).toggle(this, Prefs.pinThreads(this), (b, on) -> Prefs.pinThreadsDefault(this, on))
                 .value("Keeps the busiest threads off the small cores").view);
         perf.addView(new Ui.Setting(this, "✨", "Learn shaders while playing", null).toggle(this, dev.peanuts.PeanutsPrefs.learnShaders(this), (b, on) -> dev.peanuts.PeanutsPrefs.learnShaders(this, on))
                 .value("For all games. A game can have its own choice in the in-game menu").view);
-        // the Xbox button label swap row is removed (owner 2026-11-26; Prefs.dropXboxSwap)
         upsRow = new Ui.Setting(this, "🔍", "Upscaler", v -> pick("Upscaler", GameUpscaler.MODES, GameUpscaler.mode(this), w -> GameUpscaler.modeDefault(this, w))).chevron(this);
         perf.addView(upsRow.view);
         sharpRow = new Ui.Setting(this, "✨", "FSR sharpness", v -> pick("FSR sharpness", GameUpscaler.SHARP_NAMES, GameUpscaler.sharpIndex(GameUpscaler.sharp(this)),

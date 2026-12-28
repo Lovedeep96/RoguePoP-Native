@@ -75,10 +75,18 @@ public final class Prefs {
         if (e != null) e.commit();
     }
 
-    /** Button label style (per game; default 1 = Xbox position for Rogue PoP Native / GameSir G8): 0 Switch, 1 Xbox (position: A↔B, X↔Y), 2 Xbox (by label: X↔Y only) */
+    /** Button label style (global default + per-game override): 0 Switch, 1 Xbox (position: A↔B, X↔Y), 2 Xbox (by label: X↔Y only) */
     static final String[] XBOX_LABELS_NAMES = {"Switch", "Xbox (position)", "Xbox (by label)"};
+    static int xboxLabels(Context c) {
+        int v = of(c).getInt("xbox_labels", 0);
+        return v == 1 || v == 2 ? v : 0;
+    }
+    static void xboxLabelsDefault(Context c, int mode) {
+        of(c).edit().putInt("xbox_labels", mode == 1 || mode == 2 ? mode : 0).commit();
+    }
     static int xboxLabels(Context c, String titleId) {
-        int def = "01008D9022462000".equals(titleId) ? 1 : 0;
+        int def = xboxLabels(c);
+        if (titleId == null || titleId.isEmpty()) return def;
         int v = of(c).getInt(gameKey("xbox_labels", titleId), def);
         return v == 1 || v == 2 ? v : 0;
     }
@@ -119,9 +127,14 @@ public final class Prefs {
         return t;
     }
 
-    /** Per-game thermal auto-cap (DM_THERMAL_CAP): holds 30 fps while the phone is thermally serious, restores 30 s after cooling */
+    /** Thermal auto-cap (DM_THERMAL_CAP): holds 30 fps while the phone is thermally serious, restores 30 s after cooling */
+    static boolean hasThermalCapDefault(Context c) { return of(c).contains("thermal_cap"); }
+    static boolean thermalCapDefault(Context c) { return of(c).getBoolean("thermal_cap", false); }
+    static void setThermalCapDefault(Context c, boolean on) { of(c).edit().putBoolean("thermal_cap", on).commit(); }
     static boolean thermalCap(Context c, String titleId, boolean profileDefault) {
-        return of(c).getBoolean(gameKey("thermal_cap", titleId), profileDefault);
+        boolean def = hasThermalCapDefault(c) ? thermalCapDefault(c) : profileDefault;
+        if (titleId == null || titleId.isEmpty()) return def;
+        return of(c).getBoolean(gameKey("thermal_cap", titleId), def);
     }
     static void setThermalCap(Context c, String titleId, boolean on) {
         of(c).edit().putBoolean(gameKey("thermal_cap", titleId), on).commit();

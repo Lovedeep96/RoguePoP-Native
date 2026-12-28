@@ -1,23 +1,31 @@
-name: Build Rogue PoP Native APK
+name: Build Peanuts Native APK
 
 on:
   workflow_dispatch:
     inputs:
+      app_id:
+        description: "Application ID suffix (dev.nxnative.android.<app_id>)"
+        required: false
+        default: "peanutsplus"
       app_label:
         description: "Android launcher label"
         required: false
-        default: "Rogue PoP Native"
+        default: "Peanuts Native+"
       version_name:
         description: "Version name"
         required: false
-        default: "0.2.3-roguepop"
+        default: "0.2.3-plus"
+      games:
+        description: "Optional comma-separated title IDs (leave empty for full multi-game app with remote .pnk kits)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
   build-apk:
-    name: Build arm64 APK (on-device builder)
+    name: Build arm64 APK (multi-game)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
 
@@ -58,35 +66,39 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
-      - name: Validate Rogue PoP profile
+      - name: Fetch large game tables (for built-in profiles)
         run: |
-          python3 -c "import sys; sys.path.insert(0, 'games'); import game; g = game.load('01008D9022462000'); print(g.id, g.get('name'), g.get('fps_modes'), g.get('thermal_cap'), g.get('mem_fileback'))"
-          python3 engine/peanuts/profile/gen_runtime_profile.py profile 01008D9022462000 /tmp/rt.bin
-          rm -f /tmp/rt.bin
+          if [ -z "${{ inputs.games }}" ] && [ -f scripts/tables.py ]; then
+            python3 scripts/tables.py get
+          fi
 
       - name: Build native on-device packer stage (Linux)
         run: |
           chmod +x packer/android/build_linux.sh
           bash packer/android/build_linux.sh "$RUNNER_TEMP/pack-work" all
 
-      - name: Build Rogue PoP Native APK
+      - name: Build Peanuts Native APK
         working-directory: app
         run: |
-          ./gradlew \
-            -PnxGames=01008D9022462000 \
-            -PnxGenericHost=true \
-            -PnxApp=peanuts \
-            -PnxAppId=roguepop \
-            -PnxLabel="${{ inputs.app_label }}" \
-            -PnxVersion="${{ inputs.version_name }}" \
-            -PnxPackEngine=native \
-            -PnxKits=bundled \
-            -PnxPackStage="$RUNNER_TEMP/pack-work/stage" \
-            apk
+          ARGS=(
+            -PnxGenericHost=true
+            -PnxApp=peanuts
+            -PnxAppId="${{ inputs.app_id }}"
+            -PnxLabel="${{ inputs.app_label }}"
+            -PnxVersion="${{ inputs.version_name }}"
+            -PnxPackEngine=native
+            -PnxPackStage="$RUNNER_TEMP/pack-work/stage"
+          )
+          if [ -n "${{ inputs.games }}" ]; then
+            ARGS+=(-PnxGames="${{ inputs.games }}" -PnxKits=bundled)
+          else
+            ARGS+=(-PnxKits=remote)
+          fi
+          ./gradlew "${ARGS[@]}" apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RoguePoP-Native-arm64-apk
+          name: PeanutsNative-Plus-arm64-apk
           path: app/out/*.apk
           if-no-files-found: error
