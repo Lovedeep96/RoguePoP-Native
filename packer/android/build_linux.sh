@@ -138,4 +138,8 @@ if [[ "$WHAT" == "all" || "$WHAT" == "tools" ]]; then
   python3 "$REPO/packer/xlate_tree.py" --check-lib "$S/lib/libdmsh_xlate.so"
 fi
 
+if [[ "$WHAT" == "all" || "$WHAT" == "python" || "$WHAT" == "zbic" ]]; then
+  sh "$REPO/engine/peanuts/pack_worker/build.sh" "$S" "$W/py/prefix/include/python3.14"
+fi
+
 du -sh "$S/lib/"* "$S/python" "$S/bin/"* 2>/dev/null || true
