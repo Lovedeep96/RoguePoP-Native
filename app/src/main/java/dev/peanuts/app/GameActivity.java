@@ -788,14 +788,19 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // and a game that starts at its default limit (FrameRateCaps.defaultLimit), which its profile's own limit (none for opt-in present pacing) is not
             if (Prefs.chosenFpsCap(this, id) || FrameRateCaps.ownedBefore(prof)) { int pace = Prefs.paceCap(this, id); env.add("DM_FPS_LIMIT=" + limitRate(pace)); }   // limitRate, at most the display's highest rate
         } else if (cap >= 0) env.add("DM_FPS_TARGET=" + cap);
-        if (prof != null && prof.thermalCap) env.add("DM_THERMAL_CAP=1");   // thermal_cap: rates above 30 hold 30 while the phone is hot (opt-in; an env.txt DM_THERMAL_CAP=0 comes later and wins)
+        boolean thCap = Prefs.thermalCap(this, id, prof != null && prof.thermalCap);
+        env.add("DM_THERMAL_CAP=" + (thCap ? "1" : "0"));   // thermal_cap: rates above 30 hold 30 while the phone is hot (env.txt wins)
         if (prof != null && prof.elapsedFrameStep) env.add("DM_FPS_ELAPSED_STEP=1");   // fps_step_elapsed: the host steps the game clock by elapsed time at a cap (loader.c dm_fps_state_apply; an env.txt line comes later and wins)
         if (Prefs.steps(id) && Prefs.hold60(this, id)) env.add("DM_FPS_HOLD60=1");   // Hold 60 fps: one step a frame at the cap of 60 (the in-game panel changes it live)
         String gpuNote = GpuDriver.env(this, id, env);   // the game's GPU driver, else the main screen's (DM_VK_DRIVER)
         dev.peanuts.overlay.Hud.driver(GpuDriver.selected(this, id) != null ? GpuDriver.selected(this, id).label() : Readiness.driverWord(Prefs.facts(this, Recommend.SYSTEM)));   // the overlay's DRV row
         String ts = Prefs.gpuTs(this, id);   // Game settings › GPU timing; unset: the profile's gpu_timestamps (a DM_NVN_GPU_TS line of env.txt or the game's own lines comes later and wins)
         if (ts != null) env.add("DM_NVN_GPU_TS=" + ts);
-        // the Xbox button label swap (DM_XBOX_LABELS, DM_PAD_LABELLED=2) is removed (owner 2026-11-26); both stay as Advanced switches
+        int xboxLabels = Prefs.xboxLabels(this, id);   // Controls › Button labels: patches NinDev-HardKey font archives in memory (Unity 6 sprite prompts need a RomFS mod)
+        if (xboxLabels > 0) {
+            env.add("DM_XBOX_LABELS=1");
+            if (xboxLabels == 2) env.add("DM_PAD_LABELLED=2");
+        }
         if (Prefs.instancedDraws(this, id)) env.add("DM_VK_INSTANCE=1");   // Game settings › Instanced draws
         if (Prefs.classicPasses(this, id)) env.add("DM_VK_CLASSIC_RP=1");   // Game settings › Classic render passes
         if (Prefs.skipLayersGame(id) && Prefs.skipLayers(this, id)) env.add("DM_VK_SKIP_FS=" + Prefs.skipLayersKeys(id));   // Game settings › Speedhack: Turn off hidden layers

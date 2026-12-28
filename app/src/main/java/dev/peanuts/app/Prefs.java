@@ -75,6 +75,58 @@ public final class Prefs {
         if (e != null) e.commit();
     }
 
+    /** Button label style (per game; default 1 = Xbox position for Rogue PoP Native / GameSir G8): 0 Switch, 1 Xbox (position: A↔B, X↔Y), 2 Xbox (by label: X↔Y only) */
+    static final String[] XBOX_LABELS_NAMES = {"Switch", "Xbox (position)", "Xbox (by label)"};
+    static int xboxLabels(Context c, String titleId) {
+        int def = "01008D9022462000".equals(titleId) ? 1 : 0;
+        int v = of(c).getInt(gameKey("xbox_labels", titleId), def);
+        return v == 1 || v == 2 ? v : 0;
+    }
+    static void xboxLabels(Context c, String titleId, int mode) {
+        of(c).edit().putInt(gameKey("xbox_labels", titleId), mode == 1 || mode == 2 ? mode : 0).commit();
+    }
+    /** Maps a single Switch touch button label string to Xbox notation without changing host input bits */
+    static String xboxTouchLabel(String label, int mode) {
+        if (label == null || label.isEmpty() || mode <= 0) return label;
+        if ("+".equals(label)) return "Menu";
+        if (label.startsWith("+") && label.length() == 2 && (label.charAt(1) == '\u00bb' || label.charAt(1) == '\u2022'))
+            return "Menu" + label.charAt(1);
+        StringBuilder out = new StringBuilder(label.length() + 4);
+        StringBuilder tok = new StringBuilder();
+        for (int i = 0; i <= label.length(); i++) {
+            char ch = i < label.length() ? label.charAt(i) : 0;
+            boolean sep = i == label.length() || ch == '+' || ch == '\u203a' || ch == '\u00bb' || ch == '\u2022' || ch == '\u2026';
+            if (sep) {
+                if (tok.length() > 0) { out.append(xboxButtonToken(tok.toString(), mode)); tok.setLength(0); }
+                if (i < label.length()) out.append(ch);
+            } else tok.append(ch);
+        }
+        return out.toString();
+    }
+    private static String xboxButtonToken(String t, int mode) {
+        if (mode == 1) {
+            if ("A".equals(t)) return "B";
+            if ("B".equals(t)) return "A";
+        }
+        if ("X".equals(t)) return "Y";
+        if ("Y".equals(t)) return "X";
+        if ("L".equals(t)) return "LB";
+        if ("R".equals(t)) return "RB";
+        if ("ZL".equals(t)) return "LT";
+        if ("ZR".equals(t)) return "RT";
+        if ("+".equals(t)) return "Menu";
+        if ("\u2212".equals(t) || "-".equals(t)) return "View";
+        return t;
+    }
+
+    /** Per-game thermal auto-cap (DM_THERMAL_CAP): holds 30 fps while the phone is thermally serious, restores 30 s after cooling */
+    static boolean thermalCap(Context c, String titleId, boolean profileDefault) {
+        return of(c).getBoolean(gameKey("thermal_cap", titleId), profileDefault);
+    }
+    static void thermalCap(Context c, String titleId, boolean on) {
+        of(c).edit().putBoolean(gameKey("thermal_cap", titleId), on).commit();
+    }
+
     /** The in-game panel's Player 1 (PadOrder): the chosen gamepad's InputDevice descriptor, for every game; "" = automatic */
     static String padFirst(Context c) { return of(c).getString("pad_first", ""); }
     static void padFirst(Context c, String key) { of(c).edit().putString("pad_first", key == null ? "" : key).commit(); }

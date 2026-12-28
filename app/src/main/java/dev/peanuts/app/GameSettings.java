@@ -221,6 +221,29 @@ final class GameSettings {
         Ui.Setting cap = speed.add(track(recRows, Recommend.FPS_CAP, new Ui.Setting(a, "⏱️", "Frame rate cap", v -> cap(a, g, again)).value(capLabel(a, id)).chevron(a)));
         if (Prefs.limited(id) && Prefs.presentOnly(id)) { cap.badge("Experimental"); speed.info += " " + Prefs.PRESENT_ONLY_NOTE; }
         if (Prefs.limited(id) && Prefs.fpsVariant(id)) speed.info += " " + Prefs.FPS_VARIANT_NOTE;   // the cap starts another version of the game (Profile.fpsVariant)
+        // Quick cooling/power presets (Realme GT 6T 8 GB / 120 Hz LTPO friendly: 30, 40, and 60 fps divide 120 Hz evenly)
+        speed.add(new Ui.Setting(a, "🧊", "Cooling preset", v -> {
+            String[] names = {
+                "Cool · 30 fps (lowest heat & battery, Handheld, RAM saver on)",
+                "Balanced · 40 fps (120 Hz even pacing, Handheld, RAM saver on)",
+                "Performance · 60 fps (smoothness first, thermal cap active)"
+            };
+            new dev.peanuts.ui.Sheet(a).setTitle("Cooling preset \u00b7 " + g.name)
+                    .setItems(names, (x, w) -> {
+                        Prefs.fpsCap(a, id, w == 0 ? 30 : w == 1 ? 40 : 0);
+                        if (w == 0 || w == 1) {
+                            ScreenMode.set(a, id, 1);   // Handheld (720p, lighter on GPU/heat)
+                            Prefs.ramSaver(a, id, true);   // Texture pools file-backed for 8 GB RAM headroom
+                        }
+                        Prefs.pinThreads(a, id, false);   // Keep fast-core pinning off to reduce heat
+                        Prefs.thermalCap(a, id, true);   // Auto-drop to 30 fps when hot
+                        x.dismiss();
+                        again.run();
+                    }).setNegativeButton("Cancel", null).show();
+        }).value("Cool / Balanced / Performance").chevron(a));
+        speed.add(new Ui.Setting(a, "🌡️", "Thermal auto-cap", null)
+                .toggle(a, Prefs.thermalCap(a, id, prof != null && prof.thermalCap), (b, on) -> Prefs.thermalCap(a, id, on))
+                .says("Drops to 30 fps when hot; restores 30 s after cooling", "No thermal frame-rate cap"));
         if (Prefs.steps(id)) {   // a framework of whole steps a frame (fps_steps): Hold 60 fps keeps one step at the cap of 60. The in-game panel changes it live
             Ui.Setting hold = new Ui.Setting(a, "🎯", "Hold 60 fps", null).toggle(a, Prefs.hold60(a, id), (b, on) -> { Prefs.hold60(a, id, on); refresh[0].run(); });
             hold.says("Never drops to 30; less even under 60", "Drops to 30 when 60 does not hold");
@@ -318,7 +341,20 @@ final class GameSettings {
             controls.add(new Ui.Setting(a, "🧩", "Controller layout", v -> controllerLayout(a, g, again))
                     .value(dev.peanuts.touch.KitLayouts.label(touch, id, dev.peanuts.touch.KitLayouts.choice(touch, id))).chevron(a));
         controls.add(new Ui.Setting(a, "🎯", "Motion sensitivity", v -> motionSens(a, g, again)).value(Prefs.MOTION_NAMES[Prefs.motionSens(a, id)]).note("How far the phone's gyro turns the aim; from the next start").chevron(a));
-        // the Xbox button labels row is removed (owner 2026-11-26; Prefs.dropXboxSwap)
+        controls.add(new Ui.Setting(a, "🅧", "Button labels", v -> {
+            String[] labels = {
+                "Switch (native A/B, X/Y, L/R, ZL/ZR)",
+                "Xbox (position: A↔B, X↔Y, LB/RB, LT/RT)",
+                "Xbox (by label: X↔Y, LB/RB, LT/RT; A/B match GameSir G8)"
+            };
+            new dev.peanuts.ui.Sheet(a).setTitle("Button labels \u00b7 " + g.name)
+                    .setSingleChoiceItems(labels, Prefs.xboxLabels(a, id), (x, w) -> {
+                        Prefs.xboxLabels(a, id, w);
+                        x.dismiss();
+                        again.run();
+                    }).setNegativeButton("Cancel", null).show();
+        }).value(Prefs.XBOX_LABELS_NAMES[Prefs.xboxLabels(a, id)])
+                .note("Updates touch labels & patches Nintendo font archives (DM_XBOX_LABELS). Unity 6 sprite prompts need a RomFS mod in Mods & Cheats.").chevron(a));
 
         // ---- Advanced: for testers ----
         advanced.add(new Ui.Setting(a, "⏲️", "GPU timing", v -> gpuTiming(a, g, again)).value(gpuTsLabel(a, id)).note("What the game's GPU timestamps measure: per segment lets its dynamic resolution see the real GPU time").chevron(a));

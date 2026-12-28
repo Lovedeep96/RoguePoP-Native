@@ -246,7 +246,8 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
                 || gameKey != null && !choiceNow().equals(choiceRead));   // or switched the layout it draws
         if (layoutChanged) prof = null;   // as reload(): the layout read again
         boolean sticksChanged = !sticksNow().equals(sticksRead);   // Left / Right stick on the page (every game's on a default screen, or the game's own)
-        if (layoutChanged || sticksChanged || scale != scaleBefore || fit != fitBefore || !java.util.Arrays.equals(before, shiftValues(w2l()))) layout(getWidth(), getHeight());
+        boolean labelsChanged = titleId != null && Prefs.xboxLabels(getContext(), titleId) != xboxLabelsRead;
+        if (layoutChanged || sticksChanged || labelsChanged || scale != scaleBefore || fit != fitBefore || !java.util.Arrays.equals(before, shiftValues(w2l()))) layout(getWidth(), getHeight());
         if (input) Native.touchInvert(invert);
         scheduleHide();   // Hide after no touch may have changed on the page
         invalidate();
@@ -263,6 +264,7 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
     /** The game this view runs over (GameActivity, before its first layout): a screen it has its own layout for draws that one, and the editor edits it */
     void setGame(String titleId) { gameKey = GameLayouts.key(titleId); this.titleId = gameKey == null ? null : titleId; prof = null; readPrefs(); }
     private String titleId;   // in a game (setGame): its settings of its own override every game's
+    private int xboxLabelsRead;
 
     private void note(String line) { if (host) Native.note(line); }
 
@@ -524,7 +526,9 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
                 int k = ControlsDoc.STICK.equals(c.kind) ? STICK : ControlsDoc.DPAD.equals(c.kind) ? DPAD : ControlsDoc.HOME.equals(c.kind) ? HOME
                         : ControlsDoc.CAPTURE.equals(c.kind) ? CAPTURE : BUTTON;
                 int sh = c.id.equals("zl") || c.id.equals("l") || c.id.equals("zr") || c.id.equals("r") ? SHAPE_SHOULDER : SHAPE_ROUND;
-                int j = add(k, c.bits(), c.id.equals("stick_r") ? 1 : 0, sh, at[0][i], at[1][i], at[2][i], ControlsDoc.label(c));
+                xboxLabelsRead = titleId == null ? 0 : Prefs.xboxLabels(getContext(), titleId);
+                String btnLabel = Prefs.xboxTouchLabel(ControlsDoc.label(c), xboxLabelsRead);
+                int j = add(k, c.bits(), c.id.equals("stick_r") ? 1 : 0, sh, at[0][i], at[1][i], at[2][i], btnLabel);
                 if (j >= 0) src[j] = i;
                 if (j >= 0 && k == DPAD && ControlsDoc.CROSS.equals(c.style)) { padArm[j] = c.arm; padWide[j] = c.wide; padTall[j] = c.tall; padCentre[j] = c.centre; }
                 if (j >= 0 && c.timed()) timedBits |= c.allBits();

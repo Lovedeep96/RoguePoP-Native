@@ -813,13 +813,14 @@ final class SidePanel extends FrameLayout {
         }
         // Rumble: the game's vibration on the controller or the phone, this game's setting (Game settings › Rumble), applied at once (GameActivity.rumble)
         k.toggle(0, "rumble", "Rumble", "The game's vibration on the controller or the phone.", Prefs.rumble(act, g), on -> { if (ga != null) ga.rumble(on); else Prefs.rumble(act, g, on); });
+        TouchControls t = rows.touch();
+        k.choice(0, "buttons", "Button labels", "Updates on-screen labels now; font archives on next start.", Prefs.XBOX_LABELS_NAMES, Prefs.xboxLabels(act, g), i -> { Prefs.xboxLabels(act, g, i); t.refreshPrefs(); });
         String[] ends = new String[Prefs.MOTION_NAMES.length];   // the phone's gyro scale (Prefs.MOTION_PCT), applied at each step and kept for the game (the same setting as Game settings › Controls)
         java.util.Arrays.fill(ends, "");
         ends[0] = "Slow";
         ends[ends.length - 1] = "Fast";
         k.notches(0, "tilt", "Motion sensitivity", "How strongly the game answers when you tilt.", ends, Prefs.motionSens(act, g), i -> Prefs.MOTION_NAMES[i], i -> { Prefs.motionSens(act, g, i); Native.motionSens(Prefs.MOTION_PCT[i] / 100f); });
 
-        TouchControls t = rows.touch();
         t.refreshPrefs();   // the rows show what the page may have changed since the game started
         k.section("On-screen controls");
         k.choice(ID_TOUCH, "touch-controls", "Show", "Auto hides them while a controller is in use.", TouchControls.MODE_NAMES, t.mode(), i -> { boolean off = t.mode() == TouchControls.MODE_OFF; t.pickMode(i); if (off != (i == TouchControls.MODE_OFF)) restyle(ID_TOUCH); });
