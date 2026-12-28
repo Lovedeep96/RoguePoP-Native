@@ -123,7 +123,7 @@ public final class Prefs {
     static boolean thermalCap(Context c, String titleId, boolean profileDefault) {
         return of(c).getBoolean(gameKey("thermal_cap", titleId), profileDefault);
     }
-    static void thermalCap(Context c, String titleId, boolean on) {
+    static void setThermalCap(Context c, String titleId, boolean on) {
         of(c).edit().putBoolean(gameKey("thermal_cap", titleId), on).commit();
     }
 

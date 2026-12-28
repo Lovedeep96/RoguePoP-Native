@@ -236,13 +236,13 @@ final class GameSettings {
                             Prefs.ramSaver(a, id, true);   // Texture pools file-backed for 8 GB RAM headroom
                         }
                         Prefs.pinThreads(a, id, false);   // Keep fast-core pinning off to reduce heat
-                        Prefs.thermalCap(a, id, true);   // Auto-drop to 30 fps when hot
+                        Prefs.setThermalCap(a, id, true);   // Auto-drop to 30 fps when hot
                         x.dismiss();
                         again.run();
                     }).setNegativeButton("Cancel", null).show();
         }).value("Cool / Balanced / Performance").chevron(a));
         speed.add(new Ui.Setting(a, "🌡️", "Thermal auto-cap", null)
-                .toggle(a, Prefs.thermalCap(a, id, prof != null && prof.thermalCap), (b, on) -> Prefs.thermalCap(a, id, on))
+                .toggle(a, Prefs.thermalCap(a, id, prof != null && prof.thermalCap), (b, on) -> Prefs.setThermalCap(a, id, on))
                 .says("Drops to 30 fps when hot; restores 30 s after cooling", "No thermal frame-rate cap"));
         if (Prefs.steps(id)) {   // a framework of whole steps a frame (fps_steps): Hold 60 fps keeps one step at the cap of 60. The in-game panel changes it live
             Ui.Setting hold = new Ui.Setting(a, "🎯", "Hold 60 fps", null).toggle(a, Prefs.hold60(a, id), (b, on) -> { Prefs.hold60(a, id, on); refresh[0].run(); });
@@ -342,13 +342,13 @@ final class GameSettings {
                     .value(dev.peanuts.touch.KitLayouts.label(touch, id, dev.peanuts.touch.KitLayouts.choice(touch, id))).chevron(a));
         controls.add(new Ui.Setting(a, "🎯", "Motion sensitivity", v -> motionSens(a, g, again)).value(Prefs.MOTION_NAMES[Prefs.motionSens(a, id)]).note("How far the phone's gyro turns the aim; from the next start").chevron(a));
         controls.add(new Ui.Setting(a, "🅧", "Button labels", v -> {
-            String[] labels = {
+            String[] xboxOpts = {
                 "Switch (native A/B, X/Y, L/R, ZL/ZR)",
                 "Xbox (position: A↔B, X↔Y, LB/RB, LT/RT)",
                 "Xbox (by label: X↔Y, LB/RB, LT/RT; A/B match GameSir G8)"
             };
             new dev.peanuts.ui.Sheet(a).setTitle("Button labels \u00b7 " + g.name)
-                    .setSingleChoiceItems(labels, Prefs.xboxLabels(a, id), (x, w) -> {
+                    .setSingleChoiceItems(xboxOpts, Prefs.xboxLabels(a, id), (x, w) -> {
                         Prefs.xboxLabels(a, id, w);
                         x.dismiss();
                         again.run();
