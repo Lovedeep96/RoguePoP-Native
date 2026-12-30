@@ -94,5 +94,64 @@ class UeInlineBareNvn(unittest.TestCase):
         self.assertEqual(out, [])
 
 
+def ue5_inline_oodle(payload, freq, hdr=12, raw_delta=4, stream=None):
+    if stream is None:
+        stream = b'\x8c\x0a\x00\x01\x00\x00' + bytes(0x20)
+    raw = len(payload)
+    return struct.pack('<QIIIQ', hdr, raw + raw_delta, raw, freq, len(stream)) + stream
+
+
+class UeInlineOodle5(unittest.TestCase):
+    def test_decodes_bare_nvn1_and_lslg(self):
+        vs_code = make_gfx_code(1)
+        ps_code = make_gfx_code(5)
+        cs_code = make_cs_code()
+        vs_payload = b'\x45\0\0\0' + bytes(20) + bare_nvn(vs_code)
+        ps_payload = bare_nvn(ps_code)
+        cs_payload = lslg_nvn('SC', cs_code)[4:]   # LSLG record without outer length prefix
+        s_vs = b'\x8c\x0a\x01\x00\x00\x00' + bytes(24)
+        s_ps = b'\x8c\x0a\x02\x00\x00\x00' + bytes(24)
+        s_cs = b'\x8c\x0a\x03\x00\x00\x00' + bytes(24)
+        fake_map = {
+            (s_vs, len(vs_payload)): vs_payload,
+            (s_ps, len(ps_payload) + 4): ps_payload,   # exercise raw4 fallback
+            (s_cs, len(cs_payload)): cs_payload,
+        }
+        blob = (
+            b'\0' * 16
+            + ue5_inline_oodle(vs_payload, 0, stream=s_vs)
+            + b'\xff' * 8
+            + ue5_inline_oodle(ps_payload, 3, stream=s_ps)
+            + ue5_inline_oodle(cs_payload, 5, stream=s_cs)
+        )
+        orig = ss.oodle_supposed
+        ss.oodle_supposed = lambda comp, n: fake_map.get((comp, n))
+        try:
+            out = []
+            ss.ue_inline_shaders(blob, '/test/GlobalShaderCache-SP_GLSL_SWITCH_MOBILE.bin', out)
+        finally:
+            ss.oodle_supposed = orig
+        self.assertEqual([r[1] for r in out], ['vs', 'ps', 'cs'])
+        self.assertEqual([r[3] for r in out], [vs_code, ps_code, cs_code])
+
+    def test_rejects_bad_header_delta_or_freq(self):
+        vs_payload = bare_nvn(make_gfx_code(1))
+        calls = []
+        blob = (
+            ue5_inline_oodle(vs_payload, 0, hdr=11)
+            + ue5_inline_oodle(vs_payload, 0, raw_delta=8)
+            + ue5_inline_oodle(vs_payload, 6)
+        )
+        orig = ss.oodle_supposed
+        ss.oodle_supposed = lambda comp, n: calls.append((comp, n)) or None
+        try:
+            out = []
+            ss.ue_inline_shaders(blob, '/test/BadOodle.bin', out)
+        finally:
+            ss.oodle_supposed = orig
+        self.assertEqual(calls, [])
+        self.assertEqual(out, [])
+
+
 if __name__ == '__main__':
     unittest.main()
