@@ -82,11 +82,13 @@ jobs:
           ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: |
           if [ -n "$ANDROID_DEBUG_KEYSTORE_B64" ]; then
-            mkdir -p "$HOME/.android"
-            printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
-            chmod 600 "$HOME/.android/debug.keystore"
-            echo "Using persistent debug keystore:"
-            keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA256:|SHA-256:" || true
+            KS="$RUNNER_TEMP/persistent-debug.keystore"
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > "$KS"
+            chmod 600 "$KS"
+            FP="$(keytool -list -v -keystore "$KS" -storepass android -alias androiddebugkey | grep -m1 -E 'SHA256:|SHA-256:' | sed -E 's/.*SHA-?256:[[:space:]]*//')"
+            echo "Using persistent debug keystore (SHA256): $FP"
+            echo "NX_DEBUG_KEYSTORE=$KS" >> "$GITHUB_ENV"
+            echo "EXPECTED_APK_SHA256=$FP" >> "$GITHUB_ENV"
           else
             echo "::warning::ANDROID_DEBUG_KEYSTORE_B64 secret is not set; Gradle will generate an ephemeral debug keystore (upgrades over prior CI builds will fail)."
           fi
@@ -109,6 +111,20 @@ jobs:
             ARGS+=(-PnxKits=remote)
           fi
           ./gradlew "${ARGS[@]}" apk
+
+      - name: Verify APK signing fingerprint
+        run: |
+          APK="$(ls app/out/*.apk | head -n1)"
+          ACTUAL_HEX="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | grep -m1 'SHA-256 digest:' | awk '{print toupper($NF)}')"
+          echo "Built APK SHA256 digest: $ACTUAL_HEX"
+          if [ -n "${EXPECTED_APK_SHA256:-}" ]; then
+            EXP_HEX="$(echo "$EXPECTED_APK_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+            echo "Expected keystore SHA256: $EXP_HEX"
+            if [ "$ACTUAL_HEX" != "$EXP_HEX" ]; then
+              echo "::error::APK signing mismatch! Expected $EXP_HEX, got $ACTUAL_HEX"
+              exit 1
+            fi
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

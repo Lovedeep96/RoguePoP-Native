@@ -554,6 +554,15 @@ android {
     }
     signingConfigs {
         if (nxRelease) live { storeFile file(signStore); storePassword signPass; keyAlias signAlias; keyPassword signPass }
+        def dbgStore = System.getenv('NX_DEBUG_KEYSTORE')
+        if (dbgStore && new File(dbgStore).isFile()) {
+            debug {
+                storeFile file(dbgStore)
+                storePassword System.getenv('NX_DEBUG_PASS') ?: 'android'
+                keyAlias System.getenv('NX_DEBUG_ALIAS') ?: 'androiddebugkey'
+                keyPassword System.getenv('NX_DEBUG_PASS') ?: 'android'
+            }
+        }
     }
     buildTypes {
         debug { jniDebuggable true }
