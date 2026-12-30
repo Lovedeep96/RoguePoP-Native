@@ -1300,11 +1300,21 @@ public final class PackService extends Service {
                 selected = selection(j);
                 // a split without some of the profile's optional shaders (shader_optional.tsv, splitMatchesProfile): the key list is the map's (or the selection's) other
                 // keys, so vk_android_build.py with DMSH_VK_REQUIRE_ALL=1 neither stops on them nor passes a shader that did not build
-                List<String> absent = j.tryAnyway() || engine.simulated() ? null : ShaderLibs.absentOptional(new File(PackNative.repo(), "games/" + j.titleId()), new File(split, "shader_map.tsv"), j.version());   // j.version(): also the shaders only another listed version of the game has (ShaderLibs.otherVersionKeys)
-                if (absent == null && !j.tryAnyway() && !engine.simulated()) absent = dev.peanuts.build.RuntimeShaderMap.missingRuntime(   // translate all file-based shaders before internal runtime capture
-                        new File(PackNative.repo(), "games/" + j.titleId() + "/shader_map.tsv"), new File(split, "shader_map.tsv"));
+                File profDir = new File(PackNative.repo(), "games/" + j.titleId());
+                File profMap = new File(profDir, "shader_map.tsv");
+                if (!profMap.isFile() && !engine.simulated() && new File(split, "shader_map.tsv").isFile()) {
+                    profDir.mkdirs();
+                    for (String t : new String[] {"shader_map.tsv", "shader_facts.tsv", "shader_pairs.tsv", "pso_pairs.tsv"}) {
+                        File src = new File(split, t);
+                        if (src.isFile()) Files.copy(src.toPath(), new File(profDir, t).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    Log.i(TAG, "shaders: bring-up kit for " + j.titleId() + " has no shader_map.tsv; staged split-generated tables");
+                }
+                List<String> absent = j.tryAnyway() || engine.simulated() ? null : ShaderLibs.absentOptional(profDir, new File(split, "shader_map.tsv"), j.version());   // j.version(): also the shaders only another listed version of the game has (ShaderLibs.otherVersionKeys)
+                if (absent == null && !j.tryAnyway() && !engine.simulated() && profMap.isFile()) absent = dev.peanuts.build.RuntimeShaderMap.missingRuntime(   // translate all file-based shaders before internal runtime capture
+                        profMap, new File(split, "shader_map.tsv"));
                 if (absent != null) {
-                    if (selected == null) selected = new java.util.ArrayList<>(new java.util.TreeSet<>(ShaderLibs.mapKeys(new File(PackNative.repo(), "games/" + j.titleId() + "/shader_map.tsv"))));
+                    if (selected == null) selected = new java.util.ArrayList<>(new java.util.TreeSet<>(ShaderLibs.mapKeys(profMap)));
                     selected.removeAll(absent);
                     // the Vulkan builder also expands vertex/pixel pairs from the multi-version profile.
                     File excluded = new File(od, "absent-shaders.tsv");

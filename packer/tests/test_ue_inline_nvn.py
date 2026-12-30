@@ -182,9 +182,8 @@ class UeInlineOodle5(unittest.TestCase):
             ss._OODLE_SERVE_LATE, ss._OODLE_BRINGUP_OOZ = orig_late, orig_ooz
         self.assertEqual([r[1] for r in out], ['ps'])
         self.assertEqual(seen, [
-            (False, False, len(ps_payload)),
             (False, False, len(ps_payload) + 4),
-            (True, False, len(ps_payload)),
+            (False, False, len(ps_payload)),
             (True, False, len(ps_payload) + 4),
         ])
 

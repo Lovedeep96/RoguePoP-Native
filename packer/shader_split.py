@@ -3455,29 +3455,10 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
     # Engine/GlobalShaderCache-SP_GLSL_SWITCH_MOBILE.bin and IoStore export bundles):
     # u64(12), u32(raw + 4), u32(raw), u32(freq 0..5), u64(comp), Oodle stream (comp bytes)
     # decoding to an LSLG, bare NVN1 (uepak.nvn_record), or NVN2 (uepak.sage_record) record.
-    def _decode_inline(blob, sizes):
+    def _decode_inline(blob, sizes, raw4_val):
         global _OODLE_SERVE_LATE, _OODLE_BRINGUP_OOZ
         import ooz_split
         def _try_sizes(log_crash):
-            nonlocal warned_decode
-            for idx, want in enumerate(sizes):
-                s, gone = oodle_ask(blob, want)
-                if s is not None:
-                    return s, idx, False
-                if not gone:
-                    continue
-                said = oodle_said()
-                if (_OODLE_BRINGUP_OOZ or _OODLE_OOZ or ooz_split.argv()) and 'the decoder left its buffers' in said:
-                    oodle_close(); continue
-                if 'no streaming decoder to find' in said:
-                    return None, -1, False
-                diag = _oodle_diag(said)
-                oodle_close()
-                if log_crash:
-                    print(f'[RED] {label}: game Oodle host crashed (late={int(_OODLE_SERVE_LATE)}) on {len(blob)} → {want} byte stream; ---- host output ----\n{diag}', flush=True)
-                return None, -1, True
-            return None, -1, False
-        def _try_sizes_all(log_crash):
             crashed = False
             for idx, want in enumerate(sizes):
                 s, gone = oodle_ask(blob, want)
@@ -3493,7 +3474,7 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
                 diag = _oodle_diag(said)
                 oodle_close()
                 crashed = True
-                if log_crash and idx == 0:
+                if log_crash:
                     print(f'[RED] {label}: game Oodle host crashed (late={int(_OODLE_SERVE_LATE)}) on {len(blob)} → {want} byte stream; ---- host output ----\n{diag}', flush=True)
                     log_crash = False
             return None, -1, crashed
@@ -3501,15 +3482,13 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
         if _OODLE_BRINGUP_OOZ or _OODLE_OOZ:
             s, idx, _ = _try_sizes(False)
             return s, idx
-        s, idx, crashed = _try_sizes_all(not warned_decode)
-        if s is not None:
+        s, idx, crashed = _try_sizes(not warned_decode)
+        if s is not None or not crashed:
             return s, idx
-        if not crashed:
-            return None, -1
         # 2) Retry once with DM_OODLE_SERVE_LATE=1 (after _init_libc0 / nnosInitialize / _init_libc1 / nninitStartup)
         if not _OODLE_SERVE_LATE:
             _OODLE_SERVE_LATE = True
-            s, idx, crashed = _try_sizes_all(True)
+            s, idx, crashed = _try_sizes(True)
             if s is not None:
                 print(f'split: game Oodle host succeeded with DM_OODLE_SERVE_LATE=1 ({len(blob)} → {sizes[idx]})', flush=True)
                 return s, idx
@@ -3522,10 +3501,11 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
             print(f'[WARN] split: game Oodle host crashed; falling back to unoodle (bring-up, no shader_map.tsv) for {label}', flush=True)
             s, idx, _ = _try_sizes(False)
             if s is not None:
-                print(f'split: unoodle fallback decoded {len(blob)} → {sizes[idx]} bytes ({"raw4" if sizes[idx] == sizes[0] + 4 or (len(sizes) > 1 and sizes[idx] > sizes[1 - idx]) else "raw"})', flush=True)
+                kind = 'raw4' if sizes[idx] == raw4_val else 'raw'
+                print(f'split: unoodle fallback decoded {len(blob)} → {sizes[idx]} bytes ({kind})', flush=True)
             return s, idx
         oodle_red(blob, sizes[0])
-    prefer_raw4, warned_decode = False, False
+    prefer_raw4, warned_decode = True, False
     for m in uepak.OODLE_BLOCK.finditer(d):
         i = m.start()
         if i < 28 or i in taken_at or i + 6 > len(d): continue
@@ -3534,7 +3514,7 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
         if not (16 <= comp < raw <= (1 << 24) and raw >= 0x890 and i + comp <= len(d)): continue
         blob = bytes(d[i:i + comp])
         sizes = (raw4, raw) if prefer_raw4 else (raw, raw4)
-        s, idx = _decode_inline(blob, sizes)
+        s, idx = _decode_inline(blob, sizes, raw4)
         if s is not None and idx == 1: prefer_raw4 = not prefer_raw4
         if s is None:
             if not warned_decode:

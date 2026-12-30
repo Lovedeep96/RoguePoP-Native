@@ -845,7 +845,13 @@ def in_forks(fn, jobs, phase=None):
                 try:
                     os.close(r)
                     follow_parent_cpus()
-                    try: data = pickle.dumps((True, [(k, fn(*jobs[k])) for k in range(i, len(jobs), n)]))
+                    try:
+                        res, total = [], len(jobs)
+                        for step, k in enumerate(range(i, total, n), 1):
+                            res.append((k, fn(*jobs[k])))
+                            if phase and i == 0:
+                                progress(phase, min(step * n, total), total)
+                        data = pickle.dumps((True, res))
                     except BaseException as e: data = pickle.dumps((False, f'{type(e).__name__}: {e}'))
                     with os.fdopen(w, 'wb') as f: f.write(data)
                     sys.stdout.flush(); sys.stderr.flush()
