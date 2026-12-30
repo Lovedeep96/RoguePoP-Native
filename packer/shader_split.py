@@ -3440,6 +3440,51 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
         if not st or check(label, st, ctl, code): continue
         seen_ctl.add(k)
         out.append((f'{label}#UE{c:x}', st, bytes(ctl), bytes(code)))
+    # Inline Oodle-compressed UE 5.x shader records (e.g. Moadra 01004B60238B6000:
+    # Engine/GlobalShaderCache-SP_GLSL_SWITCH_MOBILE.bin and IoStore export bundles):
+    # u64(12), u32(raw + 4), u32(raw), u32(freq 0..5), u64(comp), Oodle stream (comp bytes)
+    # decoding to an LSLG, bare NVN1 (uepak.nvn_record), or NVN2 (uepak.sage_record) record.
+    prefer_raw4, warned_decode = False, False
+    for m in uepak.OODLE_BLOCK.finditer(d):
+        i = m.start()
+        if i < 28 or i in taken_at or i + 6 > len(d): continue
+        hdr, raw4, raw, fr, comp = struct.unpack_from('<QIIIQ', d, i - 28)
+        if hdr != 12 or raw4 != raw + 4 or fr > 5: continue
+        if not (16 <= comp < raw <= (1 << 24) and raw >= 0x890 and i + comp <= len(d)): continue
+        blob = bytes(d[i:i + comp])
+        sizes = (raw4, raw) if prefer_raw4 else (raw, raw4)
+        s = None
+        for idx, want in enumerate(sizes):
+            s = oodle_supposed(blob, want)
+            if s is not None:
+                if idx == 1: prefer_raw4 = not prefer_raw4
+                break
+        if s is None:
+            if not warned_decode:
+                print(f'[RED] {label}: UE5 inline Oodle entry at {i:#x} (comp={comp}, raw={raw}, raw4={raw4}, freq={fr}) failed to decode', flush=True)
+                warned_decode = True
+            continue
+        if s[:4] == b'LSLG' and uepak.lslg(s):
+            try: take(s, i)
+            except SystemExit: continue
+            continue
+        bare = uepak.nvn_record(s)
+        if bare:
+            ctl, code = bare
+            st = 'cs' if code[:4] == CS_MAGIC else sph_stage(code) if code[:4] == GFX_MAGIC else None
+            if st and not check(label, st, ctl, code):
+                out.append((f'{label}#UE{i:x}', st, bytes(ctl), bytes(code)))
+                continue
+        sage = uepak.sage_record(s)
+        if sage:
+            _, ctl, code = sage
+            st = nvn2_stage(ctl, code)
+            if st and not check(label, st, ctl, code):
+                out.append((f'{label}#UE{i:x}', st, bytes(ctl), bytes(code)))
+                continue
+        if not warned_decode:
+            print(f'[RED] {label}: UE5 inline Oodle entry at {i:#x} decoded {len(s)} bytes (head={s[:8].hex()}) but matched no shader record', flush=True)
+            warned_decode = True
 
 # PEANUTS begin: nxnative ARH2 / mixed Maxwell-NVN2 HCPS reader for Xenoblade X DE.
 def arh_entries(d):
