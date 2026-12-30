@@ -29,13 +29,18 @@ CODE = ("import ctypes, sys\n"
 _RUN = None   # this split's own marker file (begin)
 
 
-def argv():
-    """The ooz worker's command, or None when the game's own decoder is to be used"""
-    if os.environ.get('DM_SPLIT_DECODER_OFF') == '1': return None
+def bringup_argv():
+    """The ooz worker's command even when DM_SPLIT_DECODER_OFF is set (bring-up fallback when a title has no shader_map.tsv and the game's own decoder crashes)."""
     if ooz := os.environ.get('DM_OODLE_OOZ', ''): return [ooz]
     lib, host = os.environ.get('DM_OODLE_OOZ_LIB', ''), os.environ.get('DM_UE_HOST', '')
     if lib and host: return shlex.split(host) + ['-I', '-c', CODE, lib]
     return None
+
+
+def argv():
+    """The ooz worker's command, or None when the game's own decoder is to be used"""
+    if os.environ.get('DM_SPLIT_DECODER_OFF') == '1': return None
+    return bringup_argv()
 
 
 def game_decoder():

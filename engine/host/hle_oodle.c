@@ -189,7 +189,9 @@ static void write_all(int fd, const void *p, size_t n) {
 void dm_oodle_serve_maybe(int late) {
     if (!getenv("DM_OODLE_SERVE")) return;
     dec_find("DM_OODLE_SERVE");
-    if (late != (g_dec.lz5 != NULL)) return;
+    const char *late_env = getenv("DM_OODLE_SERVE_LATE");
+    int want_late = (g_dec.lz5 != NULL) || (late_env && *late_env && strcmp(late_env, "0") != 0);
+    if (late != want_late) return;
     enum { SLACK = 0x10000 };
     size_t scratch_n = 16u << 20; uint8_t *scratch = malloc(scratch_n), *comp = NULL, *raw = NULL; size_t comp_cap = 0, raw_cap = 0; uint64_t n = 0, bad = 0;   // the decoder's work memory, as for a job
     if (!scratch) die("DM_OODLE_SERVE: decoder memory");

@@ -3009,6 +3009,8 @@ def smash_arc_shaders(path, rel, ents, out):
 
 _OODLE = None
 _OODLE_OOZ = False   # _OODLE is the ooz worker
+_OODLE_SERVE_LATE = False   # retry game host after SDK/libc init (DM_OODLE_SERVE_LATE=1)
+_OODLE_BRINGUP_OOZ = False  # bring-up fallback to unoodle when no shader_map.tsv exists and game decoder crashes
 def ooz_cannot(comp):
     """An Oodle stream whose first block is LZNA (decoder type 5) or Bitknit (11): the ooz worker has neither decoder (third_party/ooz/unoodle.cpp) and refuses it"""
     return len(comp) >= 2 and (comp[0] & 0x0F) == 0x0C and (comp[1] & 0x7F) in (5, 11)
@@ -3026,12 +3028,15 @@ def oodle_ask(comp, n):
     if _OODLE is None:
         import tempfile
         host, mods = os.environ.get('DM_OODLE_HOST'), os.environ.get('DM_OODLE_MODULES')
-        # PEANUTS begin: on the phone there is no host executable: the title's host library in a worker process, as for an Unreal game's shader archives (ue_ondevice.py DeviceOodle;
+        # PEANUTS: on the phone there is no host executable: the title's host library in a worker process, as for an Unreal game's shader archives (ue_ondevice.py DeviceOodle;
         # PackService sets DM_UE_HOST, DM_UE_HOST_LIB and DM_UE_MODULES for the split step). Pokemon Legends: Arceus's 678 GFPAK archives stopped the build there without it
         dev, lib, dmods = os.environ.get('DM_UE_HOST', ''), os.environ.get('DM_UE_HOST_LIB', ''), os.environ.get('DM_UE_MODULES', '')
         # PEANUTS: the ooz worker (DM_OODLE_OOZ, the PC builder's; DM_OODLE_OOZ_LIB, the phone's: ooz_split.py) answers the same requests instead of the game's own
         # decoder, without waiting for the rewrite. It is not the game's code, so its output counts only once the split's tables are the profile's (main, ooz_check)
-        if ooz := (None if own else ooz_split.argv()): argv = ooz; ooz_split.mark()
+        ooz = None if own else (ooz_split.bringup_argv() if _OODLE_BRINGUP_OOZ else ooz_split.argv())
+        if ooz:
+            argv = ooz
+            if not _OODLE_BRINGUP_OOZ: ooz_split.mark()
         elif (not host or not mods) and dev and lib and dmods:
             import shlex, ue_ondevice, rewrite_wait
             rewrite_wait.wait()   # PEANUTS: the rewrite beside the split must have written the modules (#120)
@@ -3040,7 +3045,9 @@ def oodle_ask(comp, n):
         else: argv = [host, mods]
         _OODLE_OOZ = bool(ooz)
         err = tempfile.TemporaryFile()
-        _OODLE = (subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=dict(os.environ, DM_OODLE_SERVE='1')), err)
+        env = dict(os.environ, DM_OODLE_SERVE='1')
+        if not _OODLE_OOZ and _OODLE_SERVE_LATE: env['DM_OODLE_SERVE_LATE'] = '1'
+        _OODLE = (subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=env), err)
         # PEANUTS end
     p, err = _OODLE
     try:
@@ -3055,6 +3062,10 @@ def oodle_said():   # what the host wrote so far
     _OODLE[1].seek(0)
     return _OODLE[1].read().decode(errors='replace')
 
+def _oodle_diag(said):   # keep head (DM_OODLE_SERVE, fault addr, x0..x22) and tail (bt, stack scan) when host output is long
+    if len(said) <= 4000: return said
+    return said[:1500] + '\n... [truncated] ...\n' + said[-2500:]
+
 def empty_block(comp):
     """For a compressed block the decoder refused: why, when the block is empty in the file, else ''. A stream that starts with 16 zeros is none of these formats' (the
     game's Oodle: "first byte is zero"), so the file has a hole there: it was copied or written in part. The words after the file's name are damaged()'s, which the
@@ -3065,7 +3076,7 @@ def empty_block(comp):
 
 def oodle_red(comp, n) -> NoReturn:
     import ooz_split
-    said = oodle_said()[-3000:]
+    said = _oodle_diag(oodle_said())
     oodle_close()   # PEANUTS(upstream-candidate): restart a dead worker (e.g. unoodle guard page) so later files in the same job are not poisoned
     if why := empty_block(comp): red(why)
     who = f'the ooz worker ({ooz_split.name()}; not the game\'s own decoder)' if _OODLE_OOZ else 'the game\'s own decoder (run by the app\'s host)'   # PEANUTS: the message names the decoder that failed; the host runs on a phone as on a Mac
@@ -3083,7 +3094,7 @@ def oodle_supposed(comp, n):
     if gone:
         import ooz_split
         said = oodle_said()
-        if ooz_split.argv() and 'the decoder left its buffers' in said:   # PEANUTS(upstream-candidate): a false-positive probe hit unoodle's guard page; restart cleanly and return None
+        if (_OODLE_BRINGUP_OOZ or ooz_split.argv()) and 'the decoder left its buffers' in said:   # PEANUTS(upstream-candidate): a false-positive probe hit unoodle's guard page; restart cleanly and return None
             oodle_close(); return None
         if 'no streaming decoder to find' not in said: oodle_red(comp, n)
     return s
@@ -3444,6 +3455,76 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
     # Engine/GlobalShaderCache-SP_GLSL_SWITCH_MOBILE.bin and IoStore export bundles):
     # u64(12), u32(raw + 4), u32(raw), u32(freq 0..5), u64(comp), Oodle stream (comp bytes)
     # decoding to an LSLG, bare NVN1 (uepak.nvn_record), or NVN2 (uepak.sage_record) record.
+    def _decode_inline(blob, sizes):
+        global _OODLE_SERVE_LATE, _OODLE_BRINGUP_OOZ
+        import ooz_split
+        def _try_sizes(log_crash):
+            nonlocal warned_decode
+            for idx, want in enumerate(sizes):
+                s, gone = oodle_ask(blob, want)
+                if s is not None:
+                    return s, idx, False
+                if not gone:
+                    continue
+                said = oodle_said()
+                if (_OODLE_BRINGUP_OOZ or _OODLE_OOZ or ooz_split.argv()) and 'the decoder left its buffers' in said:
+                    oodle_close(); continue
+                if 'no streaming decoder to find' in said:
+                    return None, -1, False
+                diag = _oodle_diag(said)
+                oodle_close()
+                if log_crash:
+                    print(f'[RED] {label}: game Oodle host crashed (late={int(_OODLE_SERVE_LATE)}) on {len(blob)} → {want} byte stream; ---- host output ----\n{diag}', flush=True)
+                return None, -1, True
+            return None, -1, False
+        def _try_sizes_all(log_crash):
+            crashed = False
+            for idx, want in enumerate(sizes):
+                s, gone = oodle_ask(blob, want)
+                if s is not None:
+                    return s, idx, False
+                if not gone:
+                    continue
+                said = oodle_said()
+                if (_OODLE_BRINGUP_OOZ or _OODLE_OOZ or ooz_split.argv()) and 'the decoder left its buffers' in said:
+                    oodle_close(); continue
+                if 'no streaming decoder to find' in said:
+                    return None, -1, False
+                diag = _oodle_diag(said)
+                oodle_close()
+                crashed = True
+                if log_crash and idx == 0:
+                    print(f'[RED] {label}: game Oodle host crashed (late={int(_OODLE_SERVE_LATE)}) on {len(blob)} → {want} byte stream; ---- host output ----\n{diag}', flush=True)
+                    log_crash = False
+            return None, -1, crashed
+        # 1) Current decoder (default game host late=0, or already switched mode)
+        if _OODLE_BRINGUP_OOZ or _OODLE_OOZ:
+            s, idx, _ = _try_sizes(False)
+            return s, idx
+        s, idx, crashed = _try_sizes_all(not warned_decode)
+        if s is not None:
+            return s, idx
+        if not crashed:
+            return None, -1
+        # 2) Retry once with DM_OODLE_SERVE_LATE=1 (after _init_libc0 / nnosInitialize / _init_libc1 / nninitStartup)
+        if not _OODLE_SERVE_LATE:
+            _OODLE_SERVE_LATE = True
+            s, idx, crashed = _try_sizes_all(True)
+            if s is not None:
+                print(f'split: game Oodle host succeeded with DM_OODLE_SERVE_LATE=1 ({len(blob)} → {sizes[idx]})', flush=True)
+                return s, idx
+            if not crashed:
+                return None, -1
+        # 3) Bring-up fallback: when no shader_map.tsv exists yet and unoodle is available, switch this worker to unoodle
+        has_map = GAME is not None and os.path.isfile(GAME.table('shader_map.tsv'))
+        if not has_map and ooz_split.bringup_argv():
+            _OODLE_BRINGUP_OOZ = True
+            print(f'[WARN] split: game Oodle host crashed; falling back to unoodle (bring-up, no shader_map.tsv) for {label}', flush=True)
+            s, idx, _ = _try_sizes(False)
+            if s is not None:
+                print(f'split: unoodle fallback decoded {len(blob)} → {sizes[idx]} bytes ({"raw4" if sizes[idx] == sizes[0] + 4 or (len(sizes) > 1 and sizes[idx] > sizes[1 - idx]) else "raw"})', flush=True)
+            return s, idx
+        oodle_red(blob, sizes[0])
     prefer_raw4, warned_decode = False, False
     for m in uepak.OODLE_BLOCK.finditer(d):
         i = m.start()
@@ -3453,12 +3534,8 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
         if not (16 <= comp < raw <= (1 << 24) and raw >= 0x890 and i + comp <= len(d)): continue
         blob = bytes(d[i:i + comp])
         sizes = (raw4, raw) if prefer_raw4 else (raw, raw4)
-        s = None
-        for idx, want in enumerate(sizes):
-            s = oodle_supposed(blob, want)
-            if s is not None:
-                if idx == 1: prefer_raw4 = not prefer_raw4
-                break
+        s, idx = _decode_inline(blob, sizes)
+        if s is not None and idx == 1: prefer_raw4 = not prefer_raw4
         if s is None:
             if not warned_decode:
                 print(f'[RED] {label}: UE5 inline Oodle entry at {i:#x} (comp={comp}, raw={raw}, raw4={raw4}, freq={fr}) failed to decode', flush=True)
@@ -5406,6 +5483,7 @@ def dlc_roots(arg):
 # PEANUTS begin: the split with the ooz Oodle decoder first, when one is given (ooz_split.py), and with the game's own decoder again when ooz's output is not
 # the profile's: its tables differ from the profile's, or the split stopped while ooz was in use. ooz's output is written only once its tables are the profile's
 def main():
+    global _OODLE_SERVE_LATE, _OODLE_BRINGUP_OOZ
     import ooz_split
     prof, mains = GAME.table('shader_map.tsv'), path_list(sys.argv[2])
     try:
@@ -5422,6 +5500,7 @@ def main():
         save(*split_once())
     finally:
         oodle_close(); ooz_split.end()
+        _OODLE_SERVE_LATE = False; _OODLE_BRINGUP_OOZ = False
 
 def ooz_check(out, paths, mains):
     """None when the tables of a split whose Oodle streams the ooz worker decoded are the profile's (profile_differs: byte for byte, but for the keys

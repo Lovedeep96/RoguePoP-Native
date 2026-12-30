@@ -124,13 +124,13 @@ class UeInlineOodle5(unittest.TestCase):
             + ue5_inline_oodle(ps_payload, 3, stream=s_ps)
             + ue5_inline_oodle(cs_payload, 5, stream=s_cs)
         )
-        orig = ss.oodle_supposed
-        ss.oodle_supposed = lambda comp, n: fake_map.get((comp, n))
+        orig = ss.oodle_ask
+        ss.oodle_ask = lambda comp, n: (fake_map.get((comp, n)), False)
         try:
             out = []
             ss.ue_inline_shaders(blob, '/test/GlobalShaderCache-SP_GLSL_SWITCH_MOBILE.bin', out)
         finally:
-            ss.oodle_supposed = orig
+            ss.oodle_ask = orig
         self.assertEqual([r[1] for r in out], ['vs', 'ps', 'cs'])
         self.assertEqual([r[3] for r in out], [vs_code, ps_code, cs_code])
 
@@ -142,15 +142,80 @@ class UeInlineOodle5(unittest.TestCase):
             + ue5_inline_oodle(vs_payload, 0, raw_delta=8)
             + ue5_inline_oodle(vs_payload, 6)
         )
-        orig = ss.oodle_supposed
-        ss.oodle_supposed = lambda comp, n: calls.append((comp, n)) or None
+        orig = ss.oodle_ask
+        ss.oodle_ask = lambda comp, n: (calls.append((comp, n)) or None, False)
         try:
             out = []
             ss.ue_inline_shaders(blob, '/test/BadOodle.bin', out)
         finally:
-            ss.oodle_supposed = orig
+            ss.oodle_ask = orig
         self.assertEqual(calls, [])
         self.assertEqual(out, [])
+
+    def test_oodle_diag_keeps_head_and_tail(self):
+        text = 'HEAD_MARKER' + ('x' * 5000) + 'TAIL_MARKER'
+        diag = ss._oodle_diag(text)
+        self.assertIn('HEAD_MARKER', diag)
+        self.assertIn('TAIL_MARKER', diag)
+        self.assertIn('truncated', diag)
+
+    def test_retries_raw4_and_late_serve_after_crash(self):
+        ps_code = make_gfx_code(5)
+        ps_payload = bare_nvn(ps_code)
+        stream = b'\x8c\x0a\x04\x00\x00\x00' + bytes(24)
+        blob = ue5_inline_oodle(ps_payload, 3, stream=stream)
+        seen = []
+        def fake_ask(comp, n):
+            seen.append((ss._OODLE_SERVE_LATE, ss._OODLE_BRINGUP_OOZ, n))
+            if ss._OODLE_SERVE_LATE and n == len(ps_payload) + 4:
+                return ps_payload, False
+            return None, True
+        orig_ask, orig_said, orig_close = ss.oodle_ask, ss.oodle_said, ss.oodle_close
+        orig_late, orig_ooz = ss._OODLE_SERVE_LATE, ss._OODLE_BRINGUP_OOZ
+        ss.oodle_ask, ss.oodle_said, ss.oodle_close = fake_ask, lambda: 'DM_OODLE_SERVE: fake crash', lambda: None
+        ss._OODLE_SERVE_LATE, ss._OODLE_BRINGUP_OOZ = False, False
+        try:
+            out = []
+            ss.ue_inline_shaders(blob, '/test/LateRetry.bin', out)
+        finally:
+            ss.oodle_ask, ss.oodle_said, ss.oodle_close = orig_ask, orig_said, orig_close
+            ss._OODLE_SERVE_LATE, ss._OODLE_BRINGUP_OOZ = orig_late, orig_ooz
+        self.assertEqual([r[1] for r in out], ['ps'])
+        self.assertEqual(seen, [
+            (False, False, len(ps_payload)),
+            (False, False, len(ps_payload) + 4),
+            (True, False, len(ps_payload)),
+            (True, False, len(ps_payload) + 4),
+        ])
+
+    def test_falls_back_to_bringup_ooz_without_shader_map(self):
+        import ooz_split
+        cs_code = make_cs_code()
+        cs_payload = bare_nvn(cs_code)
+        stream = b'\x8c\x0a\x05\x00\x00\x00' + bytes(24)
+        blob = ue5_inline_oodle(cs_payload, 5, stream=stream)
+        seen = []
+        def fake_ask(comp, n):
+            seen.append((ss._OODLE_SERVE_LATE, ss._OODLE_BRINGUP_OOZ, n))
+            if ss._OODLE_BRINGUP_OOZ and n == len(cs_payload):
+                return cs_payload, False
+            return None, True
+        orig_ask, orig_said, orig_close = ss.oodle_ask, ss.oodle_said, ss.oodle_close
+        orig_late, orig_ooz = ss._OODLE_SERVE_LATE, ss._OODLE_BRINGUP_OOZ
+        orig_game, orig_bringup = ss.GAME, ooz_split.bringup_argv
+        ss.oodle_ask, ss.oodle_said, ss.oodle_close = fake_ask, lambda: 'DM_OODLE_SERVE: fake crash', lambda: None
+        ss._OODLE_SERVE_LATE, ss._OODLE_BRINGUP_OOZ = False, False
+        ss.GAME = types.SimpleNamespace(table=lambda name: '/nonexistent/shader_map.tsv')
+        ooz_split.bringup_argv = lambda: ['/fake/unoodle']
+        try:
+            out = []
+            ss.ue_inline_shaders(blob, '/test/BringupOoz.bin', out)
+        finally:
+            ss.oodle_ask, ss.oodle_said, ss.oodle_close = orig_ask, orig_said, orig_close
+            ss._OODLE_SERVE_LATE, ss._OODLE_BRINGUP_OOZ = orig_late, orig_ooz
+            ss.GAME, ooz_split.bringup_argv = orig_game, orig_bringup
+        self.assertEqual([r[1] for r in out], ['cs'])
+        self.assertEqual(seen[-1], (True, True, len(cs_payload)))
 
 
 if __name__ == '__main__':
