@@ -1449,6 +1449,21 @@ public final class PackService extends Service {
                 hasPnkOnlyProfile = true;
             }
         }
+        // A .pnk-only title's pack/profile.bin is normally written by the final pack step (--own-profile),
+        // so compile it before split when the generic host may be invoked for DM_OODLE_SERVE.
+        if (hasPnkOnlyProfile && s.equals("split") && BuildConfig.NX_GENERIC_HOST) {
+            File outProf = new File(pack, "profile.bin");
+            File genLog = new File(logs, "profile.log");
+            pack.mkdirs();
+            int prc = engine.run("engine/peanuts/profile/gen_runtime_profile.py",
+                    new String[] {"profile", j.titleId(), outProf.getPath()}, genLog.getPath());
+            if (prc == 0 && outProf.isFile()) {
+                hasPnkOnlyProfile = false;
+                stepLog(j, "split: compiled " + outProf.getName() + " for the generic host");
+            } else {
+                stepLog(j, "split: gen_runtime_profile.py failed (exit " + prc + "); see " + genLog.getName());
+            }
+        }
         if (!hasPnkOnlyProfile) {
             for (String kv : dev.peanuts.build.GenericProfile.envLines(this, j.titleId(), pack)) {
                 int eq = kv.indexOf('='); PackEngine.setenv(kv.substring(0, eq), kv.substring(eq + 1));
