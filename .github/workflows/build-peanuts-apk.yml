@@ -77,6 +77,20 @@ jobs:
           chmod +x packer/android/build_linux.sh
           bash packer/android/build_linux.sh "$RUNNER_TEMP/pack-work" all
 
+      - name: Restore persistent debug signing keystore
+        env:
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            chmod 600 "$HOME/.android/debug.keystore"
+            echo "Using persistent debug keystore:"
+            keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA256:|SHA-256:" || true
+          else
+            echo "::warning::ANDROID_DEBUG_KEYSTORE_B64 secret is not set; Gradle will generate an ephemeral debug keystore (upgrades over prior CI builds will fail)."
+          fi
+
       - name: Build Peanuts Native APK
         working-directory: app
         run: |
