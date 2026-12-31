@@ -29,6 +29,7 @@ DM_AUDIO	developer	Audio			text			both
 DM_AUDIO_CLOCK	developer	Audio			text		Per profile: own when the game profile sets audio_clock own, frames otherwise	both						
 DM_AUDIO_DUMP	developer	Diagnostics			text			both						
 DM_AUDIO_FEED	developer	Audio			text			both						
+DM_AUDIO_FEED_MS	developer	Audio			text			both						
 DM_AUDIO_MUTE	developer	Audio			text			both						
 DM_AUDIO_STALL_MS	developer	Diagnostics			text			both						
 DM_AUDREN_TRACE	developer	Diagnostics			text			both						
@@ -192,6 +193,7 @@ DM_OODLE_OOZ	internal	Diagnostics			text			both						PC builder only (peanuts_bu
 DM_OODLE_OOZ_LIB	developer	Diagnostics			text			both						
 DM_OODLE_OOZ_USED	internal	Diagnostics			text			both						set by the shader split for its own workers
 DM_OODLE_SERVE	developer	Game			text			both						
+DM_OODLE_SERVE_LATE	developer	Game			text			both						
 DM_OPMODE	developer	Game			text			both						
 DM_OPTION_PATCHES	developer	Game			text			both						
 DM_OPUS_DUMP	developer	Diagnostics			text			both						
