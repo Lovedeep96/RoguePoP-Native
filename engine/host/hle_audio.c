@@ -286,12 +286,22 @@ static aaudio_result_t aa_open(struct aa_out *o) {
     {   // the ring (see struct aa_out)
         const char *fe = getenv("DM_AUDIO_FEED"); int feed = fe ? atoi(fe) != 0 : !o->a->host_out && burst >= (int32_t)((int64_t)FEED_MIN_BURST * o->rate / RATE);
         // (not the audio renderer's own output by default: games pace on its consumption, and Metroid Dread's cutscenes stalled behind the ring, 2026-11-14)
-        if (feed && o->ch <= FEED_MAXCH && (o->ring = malloc((size_t)FEED_RING * 2 * o->ch))) o->target = (uint32_t)((int64_t)burst * RATE / o->rate) + RATE / 200;
+        if (feed && o->ch <= FEED_MAXCH && (o->ring = malloc((size_t)FEED_RING * 2 * o->ch))) {
+            o->target = (uint32_t)((int64_t)burst * RATE / o->rate) + RATE / 200;
+            const char *fms = getenv("DM_AUDIO_FEED_MS");
+            if (fms && atoi(fms) > 0) {
+                int ms = atoi(fms); if (ms > 150) ms = 150;
+                uint32_t req = (uint32_t)((int64_t)ms * RATE / 1000);
+                if (req > FEED_RING - FEED_CHUNK) req = FEED_RING - FEED_CHUNK;
+                if (req > o->target) o->target = req;
+            }
+        }
     }
     if (want < o->rate / 100) want = o->rate / 100;
     const char *e = getenv("DM_DBG_AU_FRAMES"); if (e && atoi(e) > 0) want = atoi(e);
     int32_t got = AAudioStream_setBufferSizeInFrames(o->s, want);
-    LOG("audio #%d AAudio stream: %d Hz, %d channels, burst %d frames, buffer %d frames (asked %d), %s, %s, device %d", o->a->id, o->rate, o->ch, burst, got, want,
+    LOG("audio #%d AAudio stream: %d Hz, %d channels, burst %d frames, buffer %d frames (asked %d), feed %u frames (%.1f ms), %s, %s, device %d", o->a->id, o->rate, o->ch, burst, got, want,
+        o->ring ? o->target : 0u, o->ring ? (double)o->target * 1000.0 / RATE : 0.0,
         AAudioStream_getPerformanceMode(o->s) == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY ? "low latency" : "not low latency",
         AAudioStream_getSharingMode(o->s) == AAUDIO_SHARING_MODE_EXCLUSIVE ? "exclusive" : "shared", AAudioStream_getDeviceId(o->s));
     return AAUDIO_OK;
