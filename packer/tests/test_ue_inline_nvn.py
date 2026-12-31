@@ -124,8 +124,9 @@ class UeInlineOodle5(unittest.TestCase):
             + ue5_inline_oodle(ps_payload, 3, stream=s_ps)
             + ue5_inline_oodle(cs_payload, 5, stream=s_cs)
         )
+        seen = []
         orig = ss.oodle_supposed
-        ss.oodle_supposed = lambda comp, n: fake_map.get((comp, n))
+        ss.oodle_supposed = lambda comp, n: (seen.append((comp, n)), fake_map.get((comp, n)))[1]
         try:
             out = []
             ss.ue_inline_shaders(blob, '/test/GlobalShaderCache-SP_GLSL_SWITCH_MOBILE.bin', out)
@@ -133,6 +134,7 @@ class UeInlineOodle5(unittest.TestCase):
             ss.oodle_supposed = orig
         self.assertEqual([r[1] for r in out], ['vs', 'ps', 'cs'])
         self.assertEqual([r[3] for r in out], [vs_code, ps_code, cs_code])
+        self.assertEqual(seen[:2], [(s_vs, len(vs_payload) + 4), (s_vs, len(vs_payload))])
 
     def test_rejects_bad_header_delta_or_freq(self):
         vs_payload = bare_nvn(make_gfx_code(1))

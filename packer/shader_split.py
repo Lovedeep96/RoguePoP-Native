@@ -3455,7 +3455,7 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
     # Engine/GlobalShaderCache-SP_GLSL_SWITCH_MOBILE.bin and IoStore export bundles):
     # u64(12), u32(raw + 4), u32(raw), u32(freq 0..5), u64(comp), Oodle stream (comp bytes)
     # decoding to an LSLG, bare NVN1 (uepak.nvn_record), or NVN2 (uepak.sage_record) record.
-    prefer_raw4, warned_decode = False, False
+    prefer_raw4, warned_decode = True, False
     for m in uepak.OODLE_BLOCK.finditer(d):
         i = m.start()
         if i < 28 or i in taken_at or i + 6 > len(d): continue
